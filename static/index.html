@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>ReliefSwarm | Autonomous Emergency Logistics Command</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin="anonymous"
+  >
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin="anonymous"
+  ></script>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <a href="#main-command" class="skip-link">Skip to command center</a>
+  <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <header class="cmd-header">
+    <div class="shell-container">
+      <div class="header-top">
+        <div class="brand-group">
+          <div class="brand-emblem" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z"/>
+              <path d="M9 12l2 2 4-4"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">RELIEFSWARM <span>Autonomous Emergency Logistics Command</span></h1>
+            <p class="brand-subtitle">WeatherGuard-AI · StockPulse-AI · PathFinder-AI · SwarmCommand-AI</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <span id="llm-mode-badge" class="pill pill-ai mono">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>ENGINE: SYNCING</span>
+          </span>
+          <span id="sim-tick-badge" class="pill pill-live mono">
+            <span class="status-dot pulse" aria-hidden="true"></span>
+            <span>LIVE · TICK #0</span>
+          </span>
+          <button id="btn-toggle-auto" type="button" aria-pressed="true" class="btn">
+            Pause Auto-Tick
+          </button>
+          <button id="btn-step-once" type="button" class="btn btn-primary">
+            Step Swarm
+          </button>
+        </div>
+      </div>
+
+      <section aria-label="Live KPI Telemetry">
+        <dl class="kpi-grid">
+          <div class="kpi-card kpi-card-gold">
+            <dt class="kpi-label">Active Relief Missions</dt>
+            <dd id="kpi-missions" class="kpi-value kpi-cyan mono">--</dd>
+          </div>
+          <div class="kpi-card">
+            <dt class="kpi-label">Lives Impacted / Fulfilled</dt>
+            <dd id="kpi-impact" class="kpi-value kpi-emerald mono">--</dd>
+          </div>
+          <div class="kpi-card">
+            <dt class="kpi-label">Fleet Readiness</dt>
+            <dd id="kpi-readiness" class="kpi-value kpi-emerald mono">--%</dd>
+          </div>
+          <div class="kpi-card">
+            <dt class="kpi-label">Active Weather Hazards</dt>
+            <dd id="kpi-hazards" class="kpi-value kpi-amber mono">--</dd>
+          </div>
+          <div class="kpi-card">
+            <dt class="kpi-label">Swarm Consensus Latency</dt>
+            <dd id="kpi-latency" class="kpi-value kpi-gold mono">-- ms</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  </header>
+
+  <main id="main-command" tabindex="-1" class="shell-container workspace-grid">
+    <div class="left-column">
+      <!-- Map Panel with Conflict Resolution Banner Overlay -->
+      <section aria-label="Live Disaster Operations Map" class="panel map-panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Gulf Coast Theater — Live Corridor &amp; Fleet Telemetry</h2>
+          <ul class="map-legend" aria-label="Map Route Legend">
+            <li class="legend-item"><span class="swatch-line swatch-cyan" aria-hidden="true"></span><span>Safe Active</span></li>
+            <li class="legend-item"><span class="swatch-line swatch-amber" aria-hidden="true"></span><span>Autonomous Reroute</span></li>
+            <li class="legend-item"><span class="swatch-line swatch-violet" aria-hidden="true"></span><span>Hub Pickup</span></li>
+            <li class="legend-item"><span class="swatch-line swatch-crimson" aria-hidden="true"></span><span>Weather-Blocked</span></li>
+            <li class="legend-item"><span class="swatch-circle" aria-hidden="true"></span><span>Storm Cell</span></li>
+          </ul>
+        </div>
+
+        <div class="map-stage">
+          <div
+            id="disaster-map"
+            role="region"
+            aria-label="Interactive disaster relief map showing 4 depots, 6 relief zones, 6 rescue vehicles, and weather hazard zones"
+          ></div>
+
+          <!-- Swarm Conflict Resolution Banner -->
+          <div id="conflict-banner" class="conflict-banner" hidden role="status" aria-live="polite">
+            <div class="conflict-head">
+              <span id="conflict-badge" class="tag sev-CRITICAL mono">SWARM CONFLICT RESOLUTION</span>
+              <button id="btn-dismiss-conflict" type="button" class="btn-micro" aria-label="Dismiss conflict banner">Dismiss</button>
+            </div>
+            <p id="conflict-why" class="conflict-text"></p>
+            <p id="conflict-how" class="conflict-sub"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pinned Supply & Fleet Mini-Telemetry Strip (Zero-Click Visibility) -->
+      <section aria-label="Pinned Supply and Active Mission Telemetry" class="panel mini-telemetry">
+        <div class="mini-block">
+          <h2 class="mini-title">Regional Hub Reserves</h2>
+          <div id="mini-supply-bars" class="mini-supply-grid"></div>
+        </div>
+        <div class="mini-divider" aria-hidden="true"></div>
+        <div class="mini-block">
+          <h2 class="mini-title">Active Mission Progress</h2>
+          <div id="mini-mission-bars" class="mini-mission-grid"></div>
+        </div>
+      </section>
+
+      <!-- Disaster Chaos & Live Weather Simulator -->
+      <section aria-label="Interactive Disaster Chaos Simulator" class="panel chaos-panel">
+        <div class="chaos-top">
+          <div class="chaos-title-row">
+            <h2 class="panel-title">Disaster Chaos &amp; Live Weather Simulator</h2>
+            <span id="event-feedback" class="chaos-feedback mono" role="status"></span>
+          </div>
+          <div class="chaos-grid">
+            <button type="button" data-event="cyclone" class="btn chaos-btn chaos-btn-danger">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"/><path d="M12 3a9 9 0 0 1 9 9"/><path d="M12 21a9 9 0 0 1-9-9"/>
+              </svg>
+              <span>Spawn Cat-4 Cyclone</span>
+            </button>
+
+            <button type="button" data-event="hospital_sos" class="btn chaos-btn chaos-btn-amber">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+              <span>Critical Hospital SOS</span>
+            </button>
+
+            <button type="button" data-event="fleet_breakdown" class="btn chaos-btn chaos-btn-amber">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+              <span>Fleet Breakdown</span>
+            </button>
+
+            <button type="button" id="btn-live-weather" class="btn chaos-btn chaos-btn-cyan">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+              </svg>
+              <span>Sync Live Weather</span>
+            </button>
+
+            <button type="button" data-event="reset" class="btn chaos-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+              </svg>
+              <span>Reset Scenario</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Command Console -->
+    <aside aria-label="Swarm Intelligence and Asset Inspector" class="panel panel-command inspector-aside">
+      <!-- Live 4-Node Agent Pipeline Bar -->
+      <div class="pipeline-bar" aria-label="Live 4-Agent Consensus Pipeline">
+        <div class="pipe-node" data-agent="WeatherGuard-AI">
+          <span class="pipe-dot" aria-hidden="true"></span>
+          <span class="mono">WeatherGuard</span>
+        </div>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <div class="pipe-node" data-agent="StockPulse-AI">
+          <span class="pipe-dot" aria-hidden="true"></span>
+          <span class="mono">StockPulse</span>
+        </div>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <div class="pipe-node" data-agent="PathFinder-AI">
+          <span class="pipe-dot" aria-hidden="true"></span>
+          <span class="mono">PathFinder</span>
+        </div>
+        <span class="pipe-arrow" aria-hidden="true">→</span>
+        <div class="pipe-node" data-agent="SwarmCommand-AI">
+          <span class="pipe-dot" aria-hidden="true"></span>
+          <span class="mono">SwarmCommand</span>
+        </div>
+      </div>
+
+      <div role="tablist" aria-label="Command Console Views" class="tablist">
+        <button type="button" role="tab" id="tab-swarm" aria-selected="true" data-panel="panel-swarm">
+          Swarm Terminal
+        </button>
+        <button type="button" role="tab" id="tab-warehouses" aria-selected="false" tabindex="-1" data-panel="panel-warehouses">
+          Warehouses (4)
+        </button>
+        <button type="button" role="tab" id="tab-fleet" aria-selected="false" tabindex="-1" data-panel="panel-fleet">
+          Fleet (6)
+        </button>
+        <button type="button" role="tab" id="tab-dispatch" aria-selected="false" tabindex="-1" data-panel="panel-dispatch">
+          Manual Dispatch
+        </button>
+      </div>
+
+      <div id="panel-swarm" role="tabpanel" aria-labelledby="tab-swarm" class="tabpanel">
+        <div class="tabpanel-head">
+          <h2 class="section-kicker">Inter-Agent Consensus Stream</h2>
+          <span class="mono" style="font-size: 10px; color: var(--text-dim);">Live JSON Handoffs</span>
+        </div>
+        <ul id="swarm-feed-list" class="stack-list" aria-label="Agent communication messages"></ul>
+      </div>
+
+      <div id="panel-warehouses" role="tabpanel" aria-labelledby="tab-warehouses" hidden class="tabpanel">
+        <div class="tabpanel-head">
+          <h2 class="section-kicker">Regional Depot Inventory &amp; Shortage Controls</h2>
+        </div>
+        <div id="warehouses-list" class="stack-list"></div>
+      </div>
+
+      <div id="panel-fleet" role="tabpanel" aria-labelledby="tab-fleet" hidden class="tabpanel">
+        <div class="tabpanel-head">
+          <h2 class="section-kicker">Active Rescue Units &amp; Route Telemetry</h2>
+        </div>
+        <div id="fleet-list" class="stack-list"></div>
+      </div>
+
+      <div id="panel-dispatch" role="tabpanel" aria-labelledby="tab-dispatch" hidden class="tabpanel">
+        <h2 class="section-kicker">Manual Relief Order Override</h2>
+        <p class="chaos-sub">Dispatch supplies directly via all 4 autonomous agents and spawn a live mission.</p>
+
+        <form id="manual-dispatch-form" class="form-stack">
+          <div>
+            <label for="dispatch-zone" class="field-label">Target Relief Zone / Hospital</label>
+            <select id="dispatch-zone" name="zone_id" required class="field-control"></select>
+          </div>
+
+          <div class="form-row-2">
+            <div>
+              <label for="dispatch-supply" class="field-label">Supply Type</label>
+              <select id="dispatch-supply" name="supply_type" required class="field-control">
+                <option value="medical_kits">Medical Kits</option>
+                <option value="clean_water">Clean Water</option>
+                <option value="mre_rations">MRE Rations</option>
+                <option value="portable_generators">Portable Generators</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="dispatch-quantity" class="field-label">Quantity (10–2000)</label>
+              <input id="dispatch-quantity" name="quantity" type="number" min="10" max="2000" value="150" required class="field-control">
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div>
+              <label for="dispatch-priority" class="field-label">Mission Priority</label>
+              <select id="dispatch-priority" name="priority" class="field-control">
+                <option value="HIGH">HIGH</option>
+                <option value="CRITICAL">CRITICAL</option>
+                <option value="NORMAL">NORMAL</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="dispatch-vehicle" class="field-label">Assign Unit (Optional)</label>
+              <select id="dispatch-vehicle" name="vehicle_id" class="field-control">
+                <option value="">Auto-Select Best Unit</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-submit-dispatch" class="btn btn-primary" style="min-height: 40px;">
+            Execute Autonomous Swarm Dispatch
+          </button>
+
+          <p id="dispatch-status" role="status" class="mono" style="font-size: 11px; color: var(--text-secondary); margin: 0;"></p>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
